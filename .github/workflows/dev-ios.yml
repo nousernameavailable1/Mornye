@@ -1,0 +1,97 @@
+name: iOS Lite IPA
+
+# Keep this workflow on the fork's build branch. Merge features into it for testing.
+on:
+  push:
+    branches: [codex/ios-build]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-lite-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build unsigned iOS Lite IPA
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      MORNYE_DISCORD_SDK: "0"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check build tools
+        working-directory: rust_backend
+        run: |
+          xcodebuild -version
+          rustup show
+
+      - name: Cache Rust dependencies and build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            rust_backend/target
+          key: cargo-ios-lite-${{ runner.arch }}-${{ hashFiles('rust_backend/rust-toolchain.toml', 'scripts/build_rust_backend.sh', 'rust_backend/Cargo.lock') }}
+
+      - name: Build Rust backend for iOS
+        run: bash scripts/build_ios.sh
+
+      - name: Set up pinned Flutter SDK
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          channel: stable
+          flutter-version-file: .fvmrc
+          cache: true
+
+      - name: Prepare Flutter and install Lite pods
+        run: |
+          dart scripts/prepare_flutter_sdk.dart
+          flutter pub get --enforce-lockfile
+          dart scripts/gen_l10n.dart
+          cd ios
+          pod install
+
+      - name: Build unsigned device app
+        run: |
+          flutter build ios --release --no-codesign --no-pub --target lib/main.dart \
+            --dart-define=MORNYE_MOBILE=true \
+            --dart-define="GIT_COMMIT=${GITHUB_SHA:0:8}"
+
+      - name: Verify ARM64 release app and Rust backend
+        run: |
+          python3 -m unittest discover -s scripts -p 'test_check_backend_ios.py'
+          python3 -m unittest discover -s scripts -p 'test_flutter_git_commit.py'
+          app=build/ios/iphoneos/Runner.app
+          test -s "$app/Extensions/LinkNowPlaying.appex/LinkNowPlaying"
+          test ! -e "$app/Frameworks/discord_partner_sdk.framework"
+          python3 scripts/check_backend_ios.py "$app" \
+            --dsym build/ios/Release-iphoneos/Runner.app.dSYM \
+            --backend rust --archs arm64 --platform ios --release
+
+      - name: Package and verify IPA
+        id: package
+        run: |
+          cd build/ios
+          mkdir Payload
+          ditto iphoneos/Runner.app Payload/Runner.app
+          ipa="Mornye-Lite-${GITHUB_SHA:0:8}-unsigned.ipa"
+          zip -qry "$ipa" Payload
+          unzip -tq "$ipa"
+          unzip -tq "$ipa" Payload/Runner.app/Runner Payload/Runner.app/Info.plist
+          echo "path=build/ios/$ipa" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA for LiveContainer
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ steps.package.outputs.path }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
