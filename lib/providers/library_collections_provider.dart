@@ -598,17 +598,14 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     }
 
     final now = DateTime.now();
-    final prepared = await prepareCollectionTrackBatch(
-      tracks: tracks,
-      existingKeys: playlist.trackKeys,
-      addedAt: now,
-      preserveOccurrences: preserveOccurrences,
-      previousObservations: remote == null
-          ? null
-          : previous == null
-          ? '[]'
-          : await readExternalPlaylistHistory(await _db.database, previous),
-    );
+    final prepared = remote == null
+        ? await prepareCollectionTrackBatch(
+            tracks: tracks,
+            existingKeys: playlist.trackKeys,
+            addedAt: now,
+            preserveOccurrences: preserveOccurrences,
+          )
+        : await _prepareSyncBatch(playlist, remote.tracks, now);
     try {
       if (!ref.mounted) {
         throw StateError('Library collections provider was disposed');
@@ -913,9 +910,14 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   });
 
   Future<String> exportCollectionsJson() async {
-    await _ensureLoaded();
-    await ensurePlaylistsLoaded(state.playlists.map((playlist) => playlist.id));
-    return exportLibraryCollectionsJson(state);
+    // Capture membership and links between writes. Release the queue before
+    // the worker serializes the snapshot.
+    final (snapshot, links) = await _mutate(() async {
+      await ensurePlaylistsLoaded(state.playlists.map((p) => p.id));
+      final links = await readExternalPlaylistLinks(await _db.database);
+      return (state, links);
+    });
+    return exportLibraryCollectionsJson(snapshot, links: links);
   }
 
   /// Returns cover file references for the streaming ZIP backup format. The

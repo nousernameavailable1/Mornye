@@ -3,9 +3,8 @@ import 'package:mornye/models/external_playlist.dart';
 
 const _table = 'external_playlist_links';
 
-/// Lives only in the owning database. Collection backups and Mornye Link
-/// transfer ordinary playlist entries, never this table. A replacement restore
-/// deletes the old parent rows, cascading even if it reuses playlist IDs.
+/// Only the live database owns this table. Backups carry optional link
+/// metadata on each playlist. Mornye Link and native snapshots omit it.
 Future<void> createExternalPlaylistSchema(Database db) => db.execute('''
   CREATE TABLE $_table (
     playlist_id TEXT PRIMARY KEY NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
@@ -14,8 +13,7 @@ Future<void> createExternalPlaylistSchema(Database db) => db.execute('''
     remote_id TEXT NOT NULL,
     name TEXT NOT NULL,
     last_sync TEXT NOT NULL,
-    revision TEXT NOT NULL DEFAULT (hex(randomblob(16))),
-    observed TEXT NOT NULL
+    revision TEXT NOT NULL DEFAULT (hex(randomblob(16)))
   )
 ''');
 
@@ -48,6 +46,51 @@ Future<Map<String, ExternalPlaylistLink>> readExternalPlaylistLinks(
   };
 }
 
+/// Called after replacing the parent rows in the same transaction. Old
+/// backups have no links. Ignore malformed optional metadata without
+/// dropping a valid playlist or requiring the extension to be installed.
+Future<void> restoreExternalPlaylistLinks(
+  Transaction txn,
+  Map<String, dynamic> collections,
+) async {
+  final playlists = collections['playlists'];
+  if (playlists is! List) return;
+  final batch = txn.batch();
+  var pending = false;
+  for (final playlist in playlists) {
+    if (playlist case {
+      'id': String id,
+      'externalPlaylistLink': {
+        'providerId': String providerId,
+        'providerName': String providerName,
+        'remoteId': String remoteId,
+        'name': String name,
+        'lastSync': String timestamp,
+      },
+    }) {
+      final lastSync = DateTime.tryParse(timestamp);
+      if (id.isEmpty ||
+          providerId.trim().isEmpty ||
+          providerName.trim().isEmpty ||
+          !externalPlaylistResourceId.hasMatch(remoteId) ||
+          name.trim().isEmpty ||
+          lastSync == null) {
+        continue;
+      }
+      batch.insert(_table, {
+        'playlist_id': id,
+        'provider_id': providerId,
+        'provider_name': providerName,
+        'remote_id': remoteId,
+        'name': name,
+        'last_sync': lastSync.toUtc().toIso8601String(),
+      });
+      pending = true;
+    }
+  }
+  if (pending) await batch.commit(noResult: true);
+}
+
 Future<bool> isCurrentExternalPlaylist(
   Database db,
   ExternalPlaylistLink link,
@@ -57,20 +100,6 @@ Future<bool> isCurrentExternalPlaylist(
   where: 'playlist_id = ? AND revision = ?',
   whereArgs: [link.playlistId, link.revision],
 )).isNotEmpty;
-
-Future<String> readExternalPlaylistHistory(
-  Database db,
-  ExternalPlaylistLink link,
-) async {
-  final rows = await db.query(
-    _table,
-    columns: ['observed'],
-    where: 'playlist_id = ? AND revision = ?',
-    whereArgs: [link.playlistId, link.revision],
-  );
-  if (rows.isEmpty) throw PlaylistSyncFailure.changed;
-  return rows.single['observed'] as String;
-}
 
 Future<void> deleteExternalPlaylistLink(
   Database db,
@@ -91,7 +120,6 @@ Future<void> saveExternalPlaylistLink(
   required String playlistId,
   required ExternalPlaylist remote,
   required ExternalPlaylistLink? previous,
-  required String observed,
   required DateTime now,
 }) async {
   if (previous == null) {
@@ -103,21 +131,19 @@ Future<void> saveExternalPlaylistLink(
       'remote_id': remote.remoteId,
       'name': remote.name,
       'last_sync': now.toUtc().toIso8601String(),
-      'observed': observed,
     });
     return;
   }
   final changed = await txn.rawUpdate(
     '''
     UPDATE $_table SET provider_name = ?, name = ?, last_sync = ?,
-      observed = ?, revision = hex(randomblob(16))
+      revision = hex(randomblob(16))
     WHERE playlist_id = ? AND provider_id = ? AND remote_id = ? AND revision = ?
   ''',
     [
       remote.providerName,
       remote.name,
       now.toUtc().toIso8601String(),
-      observed,
       playlistId,
       remote.providerId,
       remote.remoteId,
