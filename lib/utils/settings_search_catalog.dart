@@ -758,6 +758,8 @@ class SettingsSearchCatalog {
                'echo',
                'filter',
                'speed',
+               'album',
+               'straight',
              ],
            ),
            if (androidAudio) ...[
@@ -862,6 +864,19 @@ class SettingsSearchCatalog {
            icon: Icons.sell_outlined,
            title: l10n.optionsEmbedMetadata,
            keywords: const ['tags', 'write metadata'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.sell_outlined,
+           title: l10n.downloadMetadataTags,
+           keywords: [
+             l10n.editMetadataFieldComment,
+             l10n.editMetadataFieldGenre,
+             l10n.editMetadataFieldLabel,
+             l10n.editMetadataFieldComposer,
+             l10n.editMetadataFieldCopyright,
+             'isrc',
+             'upc',
+           ],
          ),
          SettingsSearchEntry(
            icon: Icons.people_alt_outlined,
@@ -1459,6 +1474,12 @@ class SettingsSearchCatalog {
            title: l10n.backupImportButton,
            subtitle: l10n.backupImportSectionDescription,
            keywords: const ['restore backup', 'load settings'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.schedule,
+           title: l10n.backupAuto,
+           subtitle: l10n.backupAutoDescription,
+           keywords: const ['automatic backup', 'auto backup', 'reinstall'],
          ),
        ],
        logs = [

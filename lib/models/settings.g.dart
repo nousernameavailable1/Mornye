@@ -18,6 +18,11 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   downloadTreeUri: json['downloadTreeUri'] as String? ?? '',
   autoFallback: json['autoFallback'] as bool? ?? true,
   embedMetadata: json['embedMetadata'] as bool? ?? true,
+  excludedDownloadTags:
+      (json['excludedDownloadTags'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
   embeddedCoverMaxDimension:
       (json['embeddedCoverMaxDimension'] as num?)?.toInt() ?? 0,
   artistTagMode: json['artistTagMode'] as String? ?? artistTagModeJoined,
@@ -77,6 +82,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
         unknownValue: AutoMixMatching.standard,
       ) ??
       AutoMixMatching.standard,
+  autoMixAlbumsStraight: json['autoMixAlbumsStraight'] as bool? ?? true,
   playbackSpeed: json['playbackSpeed'] == null
       ? 1
       : playbackSpeedFromJson(json['playbackSpeed']),
@@ -99,6 +105,11 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       json['podcastRemovePlayedDownloads'] as bool? ?? true,
   podcastFolder: json['podcastFolder'] as String? ?? '',
   podcastFolderLabel: json['podcastFolderLabel'] as String? ?? '',
+  autoBackupEnabled: json['autoBackupEnabled'] as bool? ?? false,
+  autoBackupFrequency: json['autoBackupFrequency'] as String? ?? 'daily',
+  autoBackupFolder: json['autoBackupFolder'] as String? ?? '',
+  autoBackupFolderLabel: json['autoBackupFolderLabel'] as String? ?? '',
+  autoBackupFolderBookmark: json['autoBackupFolderBookmark'] as String? ?? '',
   discordRichPresenceEnabled:
       json['discordRichPresenceEnabled'] as bool? ?? false,
   usbBitPerfect: json['usbBitPerfect'] as bool? ?? false,
@@ -112,6 +123,7 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   skipSilence: json['skipSilence'] as bool? ?? false,
   spatialAudio: json['spatialAudio'] as bool? ?? true,
   windowsDolbyEngine: json['windowsDolbyEngine'] as bool? ?? true,
+  windowsDolbyLoudness: json['windowsDolbyLoudness'] as String? ?? 'match',
   queueNoDuplicates: json['queueNoDuplicates'] as bool? ?? false,
   queueLocked: json['queueLocked'] as bool? ?? false,
   exclusiveOutput: json['exclusiveOutput'] as bool? ?? false,
@@ -349,6 +361,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'downloadTreeUri': instance.downloadTreeUri,
   'autoFallback': instance.autoFallback,
   'embedMetadata': instance.embedMetadata,
+  'excludedDownloadTags': instance.excludedDownloadTags,
   'embeddedCoverMaxDimension': instance.embeddedCoverMaxDimension,
   'artistTagMode': instance.artistTagMode,
   'metadataSeparators': instance.metadataSeparators.toJson(),
@@ -373,6 +386,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'autoMixEcho': instance.autoMixEcho,
   'autoMixLowPass': instance.autoMixLowPass,
   'autoMixMatching': _$AutoMixMatchingEnumMap[instance.autoMixMatching]!,
+  'autoMixAlbumsStraight': instance.autoMixAlbumsStraight,
   'playbackSpeed': instance.playbackSpeed,
   'playbackKeepPitch': instance.playbackKeepPitch,
   'playbackPitch': instance.playbackPitch,
@@ -386,6 +400,11 @@ Map<String, dynamic> _$AppSettingsToJson(
   'podcastRemovePlayedDownloads': instance.podcastRemovePlayedDownloads,
   'podcastFolder': instance.podcastFolder,
   'podcastFolderLabel': instance.podcastFolderLabel,
+  'autoBackupEnabled': instance.autoBackupEnabled,
+  'autoBackupFrequency': instance.autoBackupFrequency,
+  'autoBackupFolder': instance.autoBackupFolder,
+  'autoBackupFolderLabel': instance.autoBackupFolderLabel,
+  'autoBackupFolderBookmark': instance.autoBackupFolderBookmark,
   'discordRichPresenceEnabled': instance.discordRichPresenceEnabled,
   'usbBitPerfect': instance.usbBitPerfect,
   'usbDirect': instance.usbDirect,
@@ -398,6 +417,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'skipSilence': instance.skipSilence,
   'spatialAudio': instance.spatialAudio,
   'windowsDolbyEngine': instance.windowsDolbyEngine,
+  'windowsDolbyLoudness': instance.windowsDolbyLoudness,
   'queueNoDuplicates': instance.queueNoDuplicates,
   'queueLocked': instance.queueLocked,
   'exclusiveOutput': instance.exclusiveOutput,
